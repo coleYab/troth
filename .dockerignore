@@ -1,0 +1,15 @@
+.git
+.gitignore
+*.md
+.env*
+.gitkeep
+troth
+docs
+.github
+.agents
+skills-lock.json
+cov_dev.out
+cov_dev2.out
+coverage.out
+coverage.html
+build/
