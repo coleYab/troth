@@ -1,0 +1,55 @@
+with-expecter: true
+disable-version-string: true
+mockname: "Mock{{.InterfaceName}}"
+filename: "mock_{{.InterfaceName | snakecase}}_test.go"
+outpkg: "db"
+dir: "internal/repository/db"
+packages:
+  github.com/coleYab/troth/internal/repository/db:
+    interfaces:
+      Querier:
+        config:
+          mockname: MockQuerier
+          filename: mock_querier_test.go
+  github.com/coleYab/troth/internal/repository:
+    interfaces:
+      UserRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      AgeAssertionRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      MerchantRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      AuthorizationCodeRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      TokenRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      ConsentRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      AuditLogRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      AdminUserRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      RoleRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
+      NotificationRepository:
+        config:
+          dir: internal/repository/mocks
+          outpkg: mocks
