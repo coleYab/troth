@@ -1,0 +1,39 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries:
+      - "db/queries/users.sql"
+      - "db/queries/age_assertions.sql"
+      - "db/queries/merchants.sql"
+      - "db/queries/authorization_codes.sql"
+      - "db/queries/tokens.sql"
+      - "db/queries/consents.sql"
+      - "db/queries/audit_logs.sql"
+      - "db/queries/admin.sql"
+      - "db/queries/notifications.sql"
+    schema:
+      - "db/migrations/000001_init.up.sql"
+      - "db/migrations/000002_tables.up.sql"
+    gen:
+      go:
+        package: "db"
+        out: "internal/repository/db"
+        sql_package: "pgx/v5"
+        emit_interface: true
+        emit_json_tags: true
+        emit_prepared_queries: false
+        emit_exact_table_names: false
+        emit_empty_slices: true
+        overrides:
+          - column: "users.auth_methods"
+            go_type:
+              type: "[]string"
+          - column: "merchants.redirect_uris"
+            go_type:
+              type: "[]string"
+          - column: "consents.scopes_granted"
+            go_type:
+              type: "[]string"
+          - column: "authorization_codes.scope"
+            go_type:
+              type: "string"
