@@ -1,0 +1,868 @@
+openapi: "3.0.3"
+info:
+  title: Troth API
+  description: |
+    OIDC relying-party for Fayda eSignet — consent management, fast re-auth,
+    OAuth token/introspect/JWKS, developer sandbox, and admin dashboard.
+    Divided by persona: **End-User**, **Developer**, **Dashboard**, **Admin**.
+  version: "1.0.0"
+  contact:
+    name: Troth Team
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+paths:
+  # ────────────────────── Health ──────────────────────────
+  /healthz:
+    get:
+      tags: [System]
+      summary: Liveness probe
+      operationId: healthz
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /readyz:
+    get:
+      tags: [System]
+      summary: Readiness probe (DB check)
+      operationId: readyz
+      responses:
+        "200":
+          description: Service ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: Service not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /metrics:
+    get:
+      tags: [System]
+      summary: Prometheus metrics endpoint
+      operationId: metrics
+      responses:
+        "200":
+          description: Prometheus text-format metrics
+
+  # ────────────────────── End-User: Auth ───────────────────
+  /auth/register:
+    post:
+      tags: [End-User Auth]
+      summary: Register a new user (PIN + WebAuthn)
+      operationId: authRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "409":
+          description: User already exists
+
+  /auth/login:
+    post:
+      tags: [End-User Auth]
+      summary: Authenticate with PIN
+      operationId: authLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+
+  /auth/webauthn/register/begin:
+    post:
+      tags: [End-User Auth]
+      summary: Begin WebAuthn credential registration
+      operationId: webauthnRegisterBegin
+      responses:
+        "200":
+          description: WebAuthn creation options
+
+  /auth/webauthn/register/complete:
+    post:
+      tags: [End-User Auth]
+      summary: Complete WebAuthn credential registration
+      operationId: webauthnRegisterComplete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Credential stored
+
+  /auth/webauthn/login/begin:
+    post:
+      tags: [End-User Auth]
+      summary: Begin WebAuthn assertion
+      operationId: webauthnLoginBegin
+      responses:
+        "200":
+          description: WebAuthn assertion options
+
+  /auth/webauthn/login/complete:
+    post:
+      tags: [End-User Auth]
+      summary: Complete WebAuthn assertion
+      operationId: webauthnLoginComplete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Authenticated session
+
+  /auth/lockout-status:
+    get:
+      tags: [End-User Auth]
+      summary: Check account lockout status
+      operationId: lockoutStatus
+      parameters:
+        - name: user_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lockout status
+
+  # ────────────────────── End-User: Consent ─────────────────
+  /consent/preview:
+    get:
+      tags: [End-User Consent]
+      summary: Preview consent request
+      operationId: consentPreview
+      parameters:
+        - name: merchant_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: scope
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Consent preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentPreview"
+
+  /consent/approve:
+    post:
+      tags: [End-User Consent]
+      summary: Approve consent
+      operationId: consentApprove
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentAction"
+      responses:
+        "200":
+          description: Consent approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentActionResult"
+
+  /consent/deny:
+    post:
+      tags: [End-User Consent]
+      summary: Deny consent
+      operationId: consentDeny
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentAction"
+      responses:
+        "200":
+          description: Consent denied
+
+  # ────────────────────── OAuth ────────────────────────────
+  /oauth/authorize:
+    get:
+      tags: [OAuth]
+      summary: OAuth 2.0 authorization endpoint (PKCE)
+      operationId: oauthAuthorize
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+        - name: response_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [code]
+        - name: scope
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+        - name: user_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect with code or error
+          headers:
+            Location:
+              schema:
+                type: string
+
+  /oauth/token:
+    post:
+      tags: [OAuth]
+      summary: OAuth 2.0 token endpoint
+      operationId: oauthToken
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, code, client_id, redirect_uri, code_verifier]
+              properties:
+                grant_type:
+                  type: string
+                  enum: [authorization_code]
+                code:
+                  type: string
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+                redirect_uri:
+                  type: string
+                code_verifier:
+                  type: string
+      responses:
+        "200":
+          description: Token response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          description: Invalid grant
+        "401":
+          description: Invalid client
+        "403":
+          description: Underage user
+
+  /oauth/introspect:
+    post:
+      tags: [OAuth]
+      summary: Token introspection (RFC 7662)
+      operationId: oauthIntrospect
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                client_id:
+                  type: string
+      responses:
+        "200":
+          description: Introspection result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntrospectResponse"
+
+  /verify-status:
+    get:
+      tags: [OAuth]
+      summary: Lightweight token status check
+      operationId: verifyStatus
+      parameters:
+        - name: token
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Token status
+
+  /.well-known/jwks.json:
+    get:
+      tags: [OAuth]
+      summary: JWKS endpoint for signature verification
+      operationId: jwks
+      responses:
+        "200":
+          description: JWKS key set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JWKS"
+
+  # ────────────────────── Developer ─────────────────────────
+  /developer/apps:
+    post:
+      tags: [Developer]
+      summary: Register a developer application
+      operationId: devRegisterApp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterAppRequest"
+      responses:
+        "201":
+          description: App registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterAppResponse"
+
+  /developer/apps/{id}:
+    get:
+      tags: [Developer]
+      summary: Get application details
+      operationId: devGetApp
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: App details
+        "404":
+          description: App not found
+    put:
+      tags: [Developer]
+      summary: Update application
+      operationId: devUpdateApp
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAppRequest"
+      responses:
+        "200":
+          description: App updated
+        "404":
+          description: App not found
+
+  /developer/apps/{id}/sandbox-profile:
+    post:
+      tags: [Developer]
+      summary: Set sandbox profile (adult/underage/error)
+      operationId: devSetSandboxProfile
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                profile:
+                  type: string
+                  enum: [adult, underage, error]
+      responses:
+        "200":
+          description: Profile set
+        "404":
+          description: App not found
+
+  /developer/apps/{id}/sandbox-login:
+    post:
+      tags: [Developer]
+      summary: Run sandbox OAuth flow (provisions test user)
+      operationId: devSandboxLogin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                redirect_uri:
+                  type: string
+                scope:
+                  type: string
+      responses:
+        "200":
+          description: Authorization code + code_verifier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxLoginResponse"
+        "400":
+          description: Sandbox profile not set or invalid
+
+  # ────────────────────── SDK ───────────────────────────────
+  /sdk/verify-button.js:
+    get:
+      tags: [Developer]
+      summary: Embeddable verify-button JS snippet
+      operationId: sdkVerifyButton
+      responses:
+        "200":
+          description: JavaScript snippet
+          content:
+            application/javascript:
+              schema:
+                type: string
+
+  # ────────────────────── Dashboard ─────────────────────────
+  /dashboard/linked-apps:
+    get:
+      tags: [Dashboard]
+      summary: List linked merchant apps with active consent
+      operationId: dashboardLinkedApps
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Linked apps list
+
+  /dashboard/audit-history:
+    get:
+      tags: [Dashboard]
+      summary: Cursor-paginated audit history
+      operationId: dashboardAuditHistory
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Audit entries with next_cursor
+
+  /dashboard/apps/{merchantId}/revoke:
+    post:
+      tags: [Dashboard]
+      summary: Revoke consent and all tokens for a merchant
+      operationId: dashboardRevokeApp
+      parameters:
+        - name: merchantId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user_id:
+                  type: string
+      responses:
+        "200":
+          description: Consent revoked
+
+  /dashboard/account:
+    delete:
+      tags: [Dashboard]
+      summary: Delete account with cascade (legal hold aware)
+      operationId: dashboardDeleteAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user_id:
+                  type: string
+      responses:
+        "200":
+          description: Account deleted
+
+  # ────────────────────── Admin ─────────────────────────────
+  /admin/merchants:
+    get:
+      tags: [Admin]
+      summary: List merchants
+      operationId: adminListMerchants
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, pending, approved, suspended]
+      responses:
+        "200":
+          description: Merchant list
+
+  /admin/merchants/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve a merchant
+      operationId: adminApproveMerchant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Merchant approved
+        "404":
+          description: Merchant not found
+        "409":
+          description: Merchant not in pending status
+
+  /admin/merchants/{id}/suspend:
+    post:
+      tags: [Admin]
+      summary: Suspend a merchant (revokes all tokens)
+      operationId: adminSuspendMerchant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Merchant suspended
+        "404":
+          description: Merchant not found
+        "409":
+          description: Already suspended
+
+  /admin/merchants/{id}/rate-limit:
+    post:
+      tags: [Admin]
+      summary: Set rate-limit tier for a merchant
+      operationId: adminSetRateLimit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tier:
+                  type: string
+                  enum: [standard, elevated, premium]
+      responses:
+        "200":
+          description: Rate limit updated
+        "404":
+          description: Merchant not found
+
+  /admin/system/health-detail:
+    get:
+      tags: [Admin]
+      summary: Detailed system health (DB, eSignet, queue)
+      operationId: adminHealthDetail
+      responses:
+        "200":
+          description: Health detail
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+        error:
+          type: string
+
+    RegisterRequest:
+      type: object
+      required: [fin, dob, pin]
+      properties:
+        fin:
+          type: string
+          description: National FIN (PII — never stored)
+        dob:
+          type: string
+          format: date
+          description: Date of birth (PII — never stored)
+        pin:
+          type: string
+          minLength: 6
+        webauthn_credential:
+          type: object
+
+    LoginRequest:
+      type: object
+      required: [user_id, pin]
+      properties:
+        user_id:
+          type: string
+        pin:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+        session_token:
+          type: string
+
+    ConsentPreview:
+      type: object
+      properties:
+        merchant_name:
+          type: string
+        merchant_id:
+          type: string
+        requested_scopes:
+          type: array
+          items:
+            type: string
+        dob_not_included:
+          type: boolean
+        fin_not_included:
+          type: boolean
+
+    ConsentAction:
+      type: object
+      required: [user_id, merchant_id]
+      properties:
+        user_id:
+          type: string
+        merchant_id:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+
+    ConsentActionResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        consent_id:
+          type: string
+
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+        scope:
+          type: string
+
+    IntrospectResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        client_id:
+          type: string
+        user_id:
+          type: string
+        scope:
+          type: string
+        token_type:
+          type: string
+        exp:
+          type: integer
+        iat:
+          type: integer
+        sub:
+          type: string
+        is_18_plus:
+          type: boolean
+        error:
+          type: string
+
+    JWKS:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/JWK"
+
+    JWK:
+      type: object
+      properties:
+        kty:
+          type: string
+        kid:
+          type: string
+        use:
+          type: string
+        alg:
+          type: string
+        n:
+          type: string
+        e:
+          type: string
+        crv:
+          type: string
+        x:
+          type: string
+        y:
+          type: string
+
+    RegisterAppRequest:
+      type: object
+      required: [name, redirect_uris]
+      properties:
+        name:
+          type: string
+        redirect_uris:
+          type: array
+          items:
+            type: string
+            format: uri
+
+    RegisterAppResponse:
+      type: object
+      properties:
+        app:
+          type: object
+        client_id:
+          type: string
+        client_secret:
+          type: string
+
+    UpdateAppRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        redirect_uris:
+          type: array
+          items:
+            type: string
+
+    SandboxLoginResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        state:
+          type: string
+        code_verifier:
+          type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        error_description:
+          type: string
